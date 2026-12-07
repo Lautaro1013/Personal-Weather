@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Personal Weather</title>
+<meta name="description" content="Previsioni meteo per le Marche e i Monti Sibillini, confrontando più modelli.">
+<meta name="theme-color" content="#1F6F8B">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<script>try{document.documentElement.setAttribute("data-theme",localStorage.getItem("meteo.theme")==="dark"?"dark":"light")}catch(e){document.documentElement.setAttribute("data-theme","light")}</script>
+<body>
+<header class="top">
+  <div class="wrap top-in">
+    <div>
+      <h1>Personal Weather</h1>
+      <p class="sub" id="updated">Caricamento in corso…</p>
+    </div>
+    <a class="icon-btn" id="radar-btn" href="#radar" aria-label="Radar e mappe" title="Radar e mappe">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l5-5"/></svg>
+    </a>
+    <button class="icon-btn" id="theme" type="button" aria-label="Tema scuro o chiaro" title="Tema scuro o chiaro">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+    </button>
+    <button class="icon-btn" id="refresh" type="button" aria-label="Aggiorna i dati">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="wrap" id="view" aria-live="polite">
+  <noscript><p class="error">Per usare il sito serve JavaScript attivo nel browser.</p></noscript>
+</main>
+
+<nav class="tabs" id="tabs" aria-label="Sezioni">
+  <a href="#poi" data-tab="poi"></a>
+  <a href="#mare" data-tab="mare"></a>
+  <a href="#mondo" data-tab="mondo"></a>
+</nav>
+
+<script src="places.js"></script>
+<script src="meteo-core.js"></script>
+<script src="hike.js"></script>
+<script src="sea.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
