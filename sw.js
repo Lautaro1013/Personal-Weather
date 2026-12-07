@@ -1,6 +1,6 @@
 /* Service worker minimo: conserva i file del sito per aprirlo anche senza rete.
  * I dati meteo NON passano da qui: arrivano sempre freschi dal web (o dall'ultima copia salvata dall'app). */
-var CACHE = 'meteo-marche-v7';
+var CACHE = 'personal-weather-v8';
 var FILES = ['./', 'index.html', 'style.css', 'app.js', 'meteo-core.js', 'hike.js', 'sea.js', 'places.js', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', function (e) {

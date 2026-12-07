@@ -324,6 +324,89 @@
     });
   }
 
+  /* ---------- quadro d'insieme: tendenza e prossime 24 ore ---------- */
+  function avgOf(a) { a = a.filter(nn); return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : null; }
+  function maxOf(a) { a = a.filter(nn); return a.length ? Math.max.apply(null, a) : null; }
+  // media di piu localita, ora per ora (tutte hanno gli stessi orari)
+  function aggHourly(datas) {
+    if (!datas.length) return null;
+    return datas[0].hourly.map(function (h, k) {
+      var rows = datas.map(function (d) { return d.hourly[k]; }).filter(Boolean);
+      return Object.assign({}, h, {
+        temp: avgOf(rows.map(function (x) { return x.temp; })),
+        pProb: avgOf(rows.map(function (x) { return x.pProb; })),
+        gust: maxOf(rows.map(function (x) { return x.gust; })),
+        precip: avgOf(rows.map(function (x) { return x.precip; })),
+        storm: rows.some(function (x) { return x.storm; }),
+        snow: avgOf(rows.map(function (x) { return x.snow; }))
+      });
+    });
+  }
+  // confronta le prossime 24 ore con le successive 24
+  function trendOf(hs, i) {
+    var a = hs.slice(i, i + 24), b = hs.slice(i + 24, i + 48);
+    var rA = avgOf(a.map(function (h) { return h.pProb; })) || 0, rB = avgOf(b.map(function (h) { return h.pProb; })) || 0;
+    var gA = maxOf(a.map(function (h) { return h.gust; })) || 0, gB = maxOf(b.map(function (h) { return h.gust; })) || 0;
+    var stormA = a.some(function (h) { return h.storm; }), stormB = b.some(function (h) { return h.storm; });
+    if (stormA) return { tone: 'bad', text: 'Temporali nelle prossime 24 ore' };
+    if (rB - rA >= 20 || gB - gA >= 15 || (stormB && !stormA)) return { tone: 'bad', text: 'Peggiora: più pioggia o vento dopo le prossime 24 ore' };
+    if (rA - rB >= 20 || gA - gB >= 15) return { tone: 'good', text: 'Migliora: più tempo buono dopo le prossime 24 ore' };
+    return { tone: 'neutral', text: 'Stabile nelle prossime 48 ore' };
+  }
+  function trendCardHtml(hs, i, o) {
+    if (!hs || !hs.length || i < 0) return '<p class="error">' + ERR_NET + '</p>';
+    var now = hs[i], cond = C.condition(now), tr = trendOf(hs, i);
+    var next24 = hs.slice(i, i + 24);
+    var rainMax = maxOf(next24.map(function (h) { return h.pProb; })) || 0;
+    var tMin = Math.min.apply(null, next24.map(function (h) { return h.temp; }).filter(nn));
+    var tMax = Math.max.apply(null, next24.map(function (h) { return h.temp; }).filter(nn));
+    var gMax = maxOf(next24.map(function (h) { return h.gust; })) || 0;
+    var slots = '';
+    for (var k = 0; k < 8; k++) {
+      var h = hs[i + k * 3];
+      if (!h) break;
+      var c = C.condition(h);
+      slots += '<div class="slot"><span class="sl-h">' + pad2(h.hour) + '</span>' + icon(c.key, 26) +
+        '<span class="sl-t">' + deg(h.temp) + '</span><span class="sl-p">' + (nn(h.pProb) ? Math.round(h.pProb) + '%' : '') + '</span></div>';
+    }
+    return '<section class="card trend tr-' + tr.tone + '">' +
+      '<div class="tr-top">' + icon(cond.key, 52) + '<div class="tr-main"><span class="tr-k">' + esc(o.title) + ' · adesso</span>' +
+      '<span class="tr-h">' + esc(cond.label) + ', ' + deg(now.temp) + '</span>' + (o.sub ? '<span class="tr-s">' + esc(o.sub) + '</span>' : '') + '</div></div>' +
+      '<div class="tr-pill">' + esc(tr.text) + '</div>' +
+      '<div class="slots" aria-label="Prossime 24 ore, ogni 3 ore">' + slots + '</div>' +
+      '<div class="tiles tr-tiles">' +
+      tile('Temperatura', (nn(tMin) ? r(tMin) : '–') + ' / ' + deg(tMax), 'prossime 24 ore', '') +
+      tile('Pioggia', pct(rainMax), 'probabilità massima', '') +
+      tile('Raffiche', r(gMax) + ' <small>km/h</small>', 'massime 24 ore', '') + '</div>' + (o.extra || '') + '</section>';
+  }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function nn(x) { return !nul(x); }
+
+  // posizione dell'utente: usata solo per chiedere le previsioni del suo punto, non viene salvata
+  function zoneBox() {
+    var box = document.getElementById('zone');
+    if (!box) return;
+    box.innerHTML = '<section class="card geo"><div class="geo-t"><span class="em" aria-hidden="true">📍</span><div><b>La tua zona</b><span class="meta">Il tempo dove sei adesso</span></div></div>' +
+      '<button class="btn primary" id="geo-go" type="button">Usa la mia posizione</button>' +
+      '<p class="note">Le coordinate servono solo a chiedere le previsioni del tuo punto. Non vengono salvate sul sito.</p><div id="geo-out"></div></section>';
+    document.getElementById('geo-go').addEventListener('click', function () {
+      var out = document.getElementById('geo-out'), btn = document.getElementById('geo-go');
+      if (!navigator.geolocation) { out.innerHTML = '<p class="error">Il telefono non permette di leggere la posizione.</p>'; return; }
+      btn.disabled = true; btn.textContent = 'Cerco la posizione…';
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        var p = { id: 'here', name: 'La tua zona', lat: +pos.coords.latitude.toFixed(3), lon: +pos.coords.longitude.toFixed(3), ele: null, snow: true };
+        loadPlace(p, true).then(function (d) {
+          var i = C.nowIndex(d.parsed.times, C.nowKey());
+          out.innerHTML = trendCardHtml(d.hourly, i, { title: 'La tua zona', sub: 'Scelta sulla tua posizione' });
+          btn.disabled = false; btn.textContent = 'Aggiorna la mia posizione';
+        }).catch(function () { out.innerHTML = '<p class="error">' + ERR_NET + '</p>'; btn.disabled = false; btn.textContent = 'Riprova'; });
+      }, function () {
+        out.innerHTML = '<p class="error">Non ho avuto la posizione. Controlla di aver dato il permesso al sito, oppure cerca un luogo qui sotto.</p>';
+        btn.disabled = false; btn.textContent = 'Riprova';
+      }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 600000 });
+    });
+  }
+
   function panoHtml(results) {
     var t0 = C.panorama(results, 0), t1 = C.panorama(results, 1);
     return (t0 ? '<p>' + esc(t0) + '</p>' : '') + (t1 ? '<p>' + esc(t1) + '</p>' : '');
@@ -335,7 +418,7 @@
     var list = groupList(group);
     var html = '<div class="title-row"><h2 class="page">' + TITLES[group] + '</h2>' +
       '<button class="btn small edit-btn" id="edit" type="button">Modifica</button></div>';
-    if (group === 'poi' && list.length) html += '<section class="card panorama" id="pano"><h2>Quadro d’insieme</h2><div class="skel w60"></div></section>';
+    if (group === 'poi' && list.length) html += '<div id="pano"><section class="card trend"><div class="skel w60"></div><div class="skel w40" style="margin-top:10px"></div></section></div>';
     html += searchHtml(group);
     if (list.length) html += '<div class="grid">' + list.map(cardHtml).join('') + '</div>';
     else html += '<section class="card"><p class="lead">Nessuna località nell’elenco. Tocca “Modifica” per ripristinare quelle rimosse, oppure aggiungine una con la ricerca.</p></section>';
@@ -347,7 +430,11 @@
     runCards(group, list, my, function (results, datas) {
       var pano = document.getElementById('pano');
       if (pano) {
-        pano.innerHTML = '<h2>Quadro d’insieme</h2>' + (results.length ? panoHtml(results) : '<p class="error">' + ERR_NET + '</p>');
+        var agg = aggHourly(datas);
+        var iNow = datas.length ? C.nowIndex(datas[0].parsed.times, C.nowKey()) : -1;
+        pano.innerHTML = results.length
+          ? trendCardHtml(agg, iNow, { title: 'Montagna', sub: 'Media dei ' + results.length + ' luoghi', extra: '<details class="more"><summary>Dettagli per luogo</summary>' + panoHtml(results) + '</details>' })
+          : '<p class="error">' + ERR_NET + '</p>';
       }
       setUpdated(datas);
     });
@@ -370,7 +457,7 @@
     var my = ++token;
     var mine = groupList('mondo');
     var html = '<div class="title-row"><h2 class="page">Mondo</h2><button class="btn small edit-btn" id="edit" type="button">Modifica</button></div>' +
-      searchHtml('mondo') +
+      '<div id="zone"></div>' + searchHtml('mondo') +
       '<h3 class="zone-h">I tuoi luoghi</h3>' +
       (mine.length ? '<div class="grid">' + mine.map(cardHtml).join('') + '</div>'
         : '<p class="note">Qui compaiono i luoghi che aggiungi con la ricerca, in qualsiasi parte del mondo.</p>') +
@@ -380,6 +467,7 @@
       hiddenHint(['mondo', 'marche', 'italia']) + footHtml();
     view.innerHTML = html;
     bindSearch('mondo');
+    zoneBox();
     document.getElementById('edit').addEventListener('click', function () { renderEdit('mondo'); window.scrollTo(0, 0); });
     if (mine.length) runCards('mondo', mine, my, function (results, datas) { setUpdated(datas); });
     else updatedEl.textContent = 'Cerca un luogo nel mondo';
@@ -1187,7 +1275,7 @@
   }
 
   /* ---------- navigazione ---------- */
-  var TABS = { poi: ['Montagna', 'mountain'], mare: ['Mare', 'wave'], mondo: ['Mondo', 'globe'] };
+  var TABS = { mondo: ['Mondo', 'globe'], poi: ['Montagna', 'mountain'], mare: ['Mare', 'wave'] };
   function buildTabs() {
     document.querySelectorAll('#tabs a').forEach(function (a) {
       var t = a.getAttribute('data-tab');
@@ -1208,7 +1296,7 @@
     if (h.indexOf('p-') === 0) { renderDetail(h.slice(2)); return; }
     if (h === 'marche' || h === 'italia') { location.replace('#mondo'); return; }
     if (h === 'radar') { setTab(null); renderRadar(); return; }
-    if (!TABS[h]) h = 'poi';
+    if (!TABS[h]) h = 'mondo';
     setTab(h);
     renderOverview(h);
   }
